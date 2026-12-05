@@ -1,5 +1,7 @@
 # What 34,434 Claude Code requests actually cost
 
+**Readable version: <https://alexenabled.github.io/claude-code-token-costs/>**
+
 Claude Code writes a transcript of every session to `~/.claude/projects`. Those transcripts
 contain the API's own per-request usage accounting — and, in recent versions, the exact *shape* of
 each request, including every tool schema sent with it.
