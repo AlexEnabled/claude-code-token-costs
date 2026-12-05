@@ -199,12 +199,59 @@ estimated from list prices. Project and session names omitted.*
 
 ---
 
-## Also measured: which token fixes actually save money
+## Also measured: which Claude Code token fixes actually save money
 
-**[&ldquo;--allowedTools cuts your schema overhead&rdquo; saves exactly zero tokens](https://alexenabled.github.io/claude-code-token-costs/token-savings-measured.html)**
+**[Full write-up with the method and the limits](https://alexenabled.github.io/claude-code-token-costs/token-savings-measured.html)**
 
-Fifteen Claude Code configurations, changed one at a time, measured with the CLI's own per-request
-accounting. `--allowedTools ""` changes the prompt by **0 tokens**; the narrowing form makes it
-**1,563 tokens bigger**; `--tools ""` saves 81% and **silently corrupts your output while the CLI
-reports success**; 40 MCP tools cost 772 tokens, not the 50–70k everyone quotes. Model choice was
-worth **23x** the best trim available.
+Fifteen configurations, changed one at a time, measured with the CLI's own per-request accounting
+(`claude -p --output-format json`). Run in an empty directory with a trivial prompt, so almost the
+whole request is prefix and a change in the number is a change in the prefix. 30 trials, **every
+configuration reproduced to the exact token**, $0.18 of total measurement spend, Claude Code
+2.1.337.
+
+`prefix = input_tokens + cache_creation_input_tokens + cache_read_input_tokens` — the whole prompt
+the request carried. It does not move with cache state, so it is the figure to compare.
+
+| configuration | prefix | vs baseline | $/10k warm |
+|---|---|---|---|
+| `--tools ""` | 3,803 | **−16,418 (−81.2%)** | 0.40 |
+| `--tools "Read,Grep"` | 6,171 | −14,050 (−69.5%) | 0.64 |
+| `--tools` working set | 8,640 | −11,581 (−57.3%) | 0.89 |
+| `--disallowedTools Bash` | 20,171 | −50 (−0.2%) | 2.04 |
+| **baseline** (Haiku) | 20,221 | — | 2.04 |
+| `--allowedTools ""` | 20,221 | **0 (0.0%)** | 2.04 |
+| +10 MCP tools | 20,414 | +193 | 2.06 |
+| +40 MCP tools | 20,993 | +772 | 2.12 |
+| `--allowedTools "Read,Grep"` | 21,784 | **+1,563 (+7.7%)** | 2.20 |
+| +40 MCP, `ENABLE_TOOL_SEARCH=off` | 51,150 | **+30,929 (+153%)** | 5.14 |
+
+**`--allowedTools` does not remove a single token.** It governs permission, not payload. The
+narrowing form *adds* 1,563.
+
+**`--tools` is the flag that works** — and `--tools ""` is a trap. Given a real task (read a file,
+return the matching line), it answered with the literal text `<invoke name="Read">` while the CLI
+reported `is_error: false` and exit 0. A batch pipeline would write malformed strings into its
+results with no signal. `--tools "Read,Grep"` answered correctly at −69.5%.
+
+**40 MCP tools cost 772 tokens**, about 19 each rather than the ~250 a full schema serializes to.
+The widely-quoted "50–70k of MCP overhead" reproduces exactly, but only with
+`ENABLE_TOOL_SEARCH=off`. It was true before schema deferral became the default. Inverted: **do
+not disable tool search** — it is worth more than every trim combined and it is already on.
+
+**Model choice beat every trim by 23x.** Same prompt, warm cache: Haiku $2.04 per 10k requests,
+Sonnet $19.91, Opus $39.81. The best prefix trim saved $1.64 per 10k; Opus → Haiku saved $37.77.
+Across 14 days of ordinary usage on the same machine (35,894 requests), Opus took 60% of requests
+and **95.4% of the cost** while Haiku did 25.5% for **0.8%**.
+
+**Cold and warm differ by 11–20x** on the identical configuration seconds apart, so any benchmark
+that runs each candidate once is reporting cache luck.
+
+**Limits:** one machine, one CLI version, one day. The trivial-prompt design isolates the prefix
+on purpose, so in a long session the conversation dominates and every percentage shrinks as a
+share of the real bill — the ranking travels, the percentages are an upper bound. Two trials per
+configuration, defensible only because the spread was exactly zero on all fifteen.
+
+The report and the one-file harness that produced it, so you can run the matrix on your own MCP
+servers and your own task, are at
+[appenable.gumroad.com/l/token-savings-audit](https://appenable.gumroad.com/l/token-savings-audit)
+(€39). Everything needed to reproduce the method is above.
