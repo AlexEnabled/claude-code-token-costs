@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>--allowedTools saves you nothing: Claude Code token fixes, measured</title>
+<meta name="description" content="Fifteen Claude Code configurations measured under control. --allowedTools &quot;&quot; changes the prompt by zero tokens, the narrowing version makes it bigger, and model choice was worth 23x the best trim.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="token-xray">
+<meta property="og:title" content="--allowedTools saves you nothing: Claude Code token fixes, measured">
+<meta property="og:description" content="One popular flag saves exactly zero tokens. One makes your prompt 1,563 tokens bigger. One saves 81% and silently corrupts your output. Model choice beat every trim by 23x.">
+<meta property="og:url" content="https://alexenabled.github.io/claude-code-token-costs/token-savings-measured.html">
+<meta property="og:image" content="https://alexenabled.github.io/claude-code-token-costs/cover-savings-audit.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="--allowedTools saves you nothing: Claude Code token fixes, measured">
+<meta name="twitter:description" content="One popular flag saves exactly zero tokens. One makes your prompt 1,563 tokens bigger. One saves 81% and silently corrupts your output. Model choice beat every trim by 23x.">
+<meta name="twitter:image" content="https://alexenabled.github.io/claude-code-token-costs/cover-savings-audit.png">
+<link rel="canonical" href="https://alexenabled.github.io/claude-code-token-costs/token-savings-measured.html">
+<link rel="stylesheet" href="site.css">
+</head><body><div class="wrap">
+
+<h1>&ldquo;<code>--allowedTools</code> cuts your schema overhead&rdquo; saves exactly zero tokens</h1>
+
+<p class="lede">Fifteen Claude Code configurations, changed one at a time, measured with the
+CLI&rsquo;s own per-request accounting.</p>
+<p class="meta">2026-12-05 &middot; Claude Code 2.1.337 &middot; 30 trials, every configuration
+reproduced to the exact token &middot; total measurement spend $0.18</p>
+
+<p>There is a whole genre of article telling you how to cut your Claude Code bill. Nearly all of
+the numbers in it are produced the same way: count the tokens in something you could remove,
+multiply by the <strong>input</strong> price, and measure it once.</p>
+
+<p>All three steps are wrong, and they fail in the same direction. So I measured instead. The
+headline: <strong>the best prefix trim available was worth $1.64 per 10,000 requests, and choosing
+a different model was worth $37.77.</strong></p>
+
+<h2>How</h2>
+
+<p>Each trial runs one <code>claude -p</code> in an empty scratch directory &mdash; no repository,
+no <code>CLAUDE.md</code> &mdash; with a deliberately trivial prompt (<code>Reply with exactly:
+ok</code>). With no real work to do, almost the whole request <em>is</em> prefix, so a change in
+the measurement is a change in the prefix rather than the model doing something different.</p>
+
+<pre><code>prefix = input_tokens + cache_creation_input_tokens + cache_read_input_tokens</code></pre>
+
+<p>That is the entire prompt the request carried, and unlike cost it does not move with cache
+state. <code>claude -p --output-format json</code> reports all of it, plus
+<code>total_cost_usd</code>, so no instrumentation is needed.</p>
+
+<h2>The measurements</h2>
+
+<table>
+<tr><th>configuration</th><th>prefix</th><th>vs baseline</th><th>$/10k warm</th></tr>
+<tr><td><code>--tools ""</code></td><td>3,803</td><td><strong>&minus;16,418 (&minus;81.2%)</strong></td><td>0.40</td></tr>
+<tr><td><code>--tools "Read,Grep"</code></td><td>6,171</td><td>&minus;14,050 (&minus;69.5%)</td><td>0.64</td></tr>
+<tr><td><code>--tools</code> working set</td><td>8,640</td><td>&minus;11,581 (&minus;57.3%)</td><td>0.89</td></tr>
+<tr><td><code>--disallowedTools Bash</code></td><td>20,171</td><td>&minus;50 (&minus;0.2%)</td><td>2.04</td></tr>
+<tr><td><strong>baseline</strong> (Haiku)</td><td>20,221</td><td>&mdash;</td><td>2.04</td></tr>
+<tr><td><code>--allowedTools ""</code></td><td>20,221</td><td><strong>0 (0.0%)</strong></td><td>2.04</td></tr>
+<tr><td>+10 MCP tools</td><td>20,414</td><td>+193</td><td>2.06</td></tr>
+<tr><td>+40 MCP tools</td><td>20,993</td><td>+772</td><td>2.12</td></tr>
+<tr><td><code>--allowedTools "Read,Grep"</code></td><td>21,784</td><td><strong>+1,563 (+7.7%)</strong></td><td>2.20</td></tr>
+<tr><td>+40 MCP, <code>ENABLE_TOOL_SEARCH=off</code></td><td>51,150</td><td><strong>+30,929 (+153%)</strong></td><td>5.14</td></tr>
+</table>
+
+<h2>1. <code>--allowedTools</code> does not remove a single token</h2>
+
+<p><code>--allowedTools ""</code> produced a prefix of <strong>20,221 tokens &mdash; identical to
+baseline, to the token</strong>. It governs <em>permission</em>, not <em>payload</em>. The schemas
+are still sent; the model just is not allowed to use them.</p>
+
+<p>Worse, the narrowing form <em>adds</em>: <code>--allowedTools "Read,Grep"</code> came in
+<strong>1,563 tokens above baseline</strong>. If you adopted that flag to save money, you have been
+paying a small premium.</p>
+
+<h2>2. The flag that works is <code>--tools</code></h2>
+
+<p>It changes which built-ins are <em>present</em>, not merely permitted. <code>--tools
+"Read,Grep"</code> is <strong>&minus;69.5%</strong>, and on a real task &mdash; read a file, return
+the matching line &mdash; it still answered correctly.</p>
+
+<h2>3. But <code>--tools ""</code> silently corrupts your output</h2>
+
+<p>Same real task, three configurations:</p>
+
+<table>
+<tr><th>configuration</th><th>result</th><th><code>is_error</code></th></tr>
+<tr><td>baseline</td><td><code>GAMMA_MARKER_7781</code></td><td>false</td></tr>
+<tr><td><code>--tools "Read,Grep"</code></td><td><code>GAMMA_MARKER_7781</code></td><td>false</td></tr>
+<tr><td><code>--tools ""</code></td><td><code>&lt;invoke name="Read"&gt;</code></td><td><strong>false</strong></td></tr>
+</table>
+
+<p>With no tools present the model tried to call one anyway and emitted <strong>raw tool-call
+syntax as its answer</strong> &mdash; and the run was reported as a <strong>success</strong>. A
+batch pipeline that adopted this for the 81% saving would write malformed strings into its results
+and have no signal at all.</p>
+
+<h2>4. &ldquo;Each MCP server costs thousands of tokens&rdquo; is obsolete</h2>
+
+<p>Ten MCP tools added <strong>193 tokens</strong>. Forty added <strong>772</strong> &mdash; about
+<strong>19 tokens each</strong>, against roughly 250 for a full serialized schema. The full schema
+is not in the request.</p>
+
+<p>The widely-quoted &ldquo;50&ndash;70k tokens of MCP overhead&rdquo; reproduces exactly, but only
+with deferral switched off: the same 40 tools went from 20,993 to <strong>51,150</strong>. The
+figure was never wrong &mdash; it was measured before schema deferral became the default, and the
+advice built on it has outlived the problem. Inverted, the actionable version is: <strong>do not
+disable tool search</strong>. It is worth more than every trim here combined, and it is already
+on.</p>
+
+<p>One trap worth knowing: <code>--tools ""</code> <em>together with</em> MCP servers came to
+18,018 tokens, not the ~3,800 you would expect. Deferral appears to need the built-in tooling to
+work, so the MCP schemas return in full at ~355 tokens each.</p>
+
+<h2>5. Model choice beat every trim by 23x</h2>
+
+<table>
+<tr><th>lever</th><th>saving per 10k requests</th></tr>
+<tr><td>Opus &rarr; Haiku, same work</td><td><strong>$37.77</strong></td></tr>
+<tr><td>best prefix trim</td><td>$1.64</td></tr>
+<tr><td>realistic prefix trim</td><td>$1.16</td></tr>
+<tr><td><code>--allowedTools ""</code></td><td>$0.00</td></tr>
+</table>
+
+<p>Identical prompt, warm cache: Haiku $2.04 per 10k, Sonnet $19.91, Opus $39.81. Trimming the
+prefix on Opus gets you to $16.65. <em>Switching model</em> gets you to $2.04.</p>
+
+<p>As a cross-check against 14 days of ordinary observed usage on the same machine &mdash; 1,397
+sessions, 35,894 requests: Opus took 60.3% of requests and <strong>95.4% of the cost</strong>,
+while Haiku did 25.5% of requests for <strong>0.8%</strong>. And <strong>97.0% of all input tokens
+were served from cache</strong>, which is exactly why pricing removable prefix tokens at the input
+rate overstates so badly.</p>
+
+<h2>6. Cold and warm differ by 10&ndash;20x, so single-run benchmarks are noise</h2>
+
+<table>
+<tr><th>baseline</th><th>cold $/req</th><th>warm $/req</th><th>ratio</th></tr>
+<tr><td>Haiku</td><td>0.002252</td><td>0.000204</td><td><strong>11.0x</strong></td></tr>
+<tr><td>Sonnet</td><td>0.041100</td><td>0.001991</td><td><strong>20.6x</strong></td></tr>
+<tr><td>Opus</td><td>0.082153</td><td>0.003981</td><td><strong>20.6x</strong></td></tr>
+</table>
+
+<p>The identical configuration, measured twice seconds apart, costs twenty times more the first
+time. Any comparison that runs each candidate once is reporting cache luck. The published
+comparisons I checked do exactly that: one task, one run per tool.</p>
+
+<h2>What that means for the $460 claim</h2>
+
+<p>One vendor guide says trimming a project instruction file yields &ldquo;on a $500/month API
+spend, roughly $460 saved per month from editing one file&rdquo;. Measured: appending 9.2 KB of
+project instructions (2,536 tokens) cost <strong>$5.07 per 10,000 Opus requests</strong>. Deleting
+it entirely &mdash; not editing it, deleting it &mdash; saves that. To reach $460/month you would
+need roughly <strong>907,000 requests a month</strong>, at which point your bill is not $500.</p>
+
+<p>A kilobyte of instructions costs about <strong>55 cents per 10k Opus requests</strong>, or 2.8
+cents on Haiku. Write what you need. Trim it for the model&rsquo;s attention if you like &mdash;
+that is a better argument &mdash; but not for your bill.</p>
+
+<h2>What to actually do</h2>
+
+<ol>
+<li><strong>Route by task, not habit.</strong> Worth 19.5x. Everything else is worth less than a
+tenth of it.</li>
+<li><strong>Leave tool search alone.</strong> Worth 30,929 tokens per request at 40 MCP tools, and
+already on.</li>
+<li><strong>For headless and batch work, narrow <code>--tools</code></strong> to what the job
+needs. This is the one trim that pays.</li>
+<li><strong>Prefer longer sessions to more short ones.</strong> Cold requests cost 11&ndash;20x
+warm ones.</li>
+<li><strong>Never use <code>--allowedTools</code> as a cost measure.</strong></li>
+</ol>
+
+<h2>Limits</h2>
+
+<p>One machine, one CLI version, one account, one day. The trivial-prompt design isolates the
+prefix on purpose, which also means that in a long session the conversation dominates and every
+percentage here shrinks as a share of the real bill &mdash; the <em>ranking</em> is what travels,
+the percentages are an upper bound. Two trials per configuration, defensible only because the
+spread was exactly zero on all fifteen. Dollars are the CLI&rsquo;s own figures at list prices; on
+a subscription plan the ratios hold but the absolute numbers do not. The MCP tools are synthetic by
+design, so that the arms are comparable between machines.</p>
+
+<hr>
+
+<h2>The full study</h2>
+
+<p>I packaged the report and the harness that produced it: fifteen configurations, ten findings,
+every figure traced to the trial behind it, plus the one-file tool so you can run the same matrix
+against <em>your</em> MCP servers and your own typical task. It takes a <code>--budget</code> and
+stops before it passes it. 26 tests, no dependencies, no API calls in the suite.</p>
+
+<p><a class="cta" href="https://appenable.gumroad.com/l/token-savings-audit">Get the audit &mdash;
+&euro;39</a></p>
+
+<p>It is paid, which I would rather say plainly than bury. Everything needed to reproduce the
+method is on this page, and the numbers above are the real ones.</p>
+
+<p><strong>Also measured:</strong> <a href="index.html">the &ldquo;wasted tokens&rdquo; number
+everyone quotes is about 16x too high</a> &mdash; 34,434 requests on where the money actually
+goes. And <a href="headless-claude-md.html">your headless Claude Code evals are probably not
+reading CLAUDE.md</a>.</p>
+
+<footer>
+Numbers from one developer&rsquo;s usage, measured 2026-12-05 on Claude Code 2.1.337. Token counts
+are exact and come from the API&rsquo;s own per-request accounting; dollars are the CLI&rsquo;s
+<code>total_cost_usd</code> at list prices. Project and session names deliberately omitted.
+</footer>
+
+</div></body></html>

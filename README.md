@@ -196,3 +196,15 @@ is above, and the twenty lines will get most people most of the way.
 
 *Numbers from one developer's usage, 2026-11-24 to 2026-12-05. Token counts exact; dollars
 estimated from list prices. Project and session names omitted.*
+
+---
+
+## Also measured: which token fixes actually save money
+
+**[&ldquo;--allowedTools cuts your schema overhead&rdquo; saves exactly zero tokens](https://alexenabled.github.io/claude-code-token-costs/token-savings-measured.html)**
+
+Fifteen Claude Code configurations, changed one at a time, measured with the CLI's own per-request
+accounting. `--allowedTools ""` changes the prompt by **0 tokens**; the narrowing form makes it
+**1,563 tokens bigger**; `--tools ""` saves 81% and **silently corrupts your output while the CLI
+reports success**; 40 MCP tools cost 772 tokens, not the 50–70k everyone quotes. Model choice was
+worth **23x** the best trim available.
