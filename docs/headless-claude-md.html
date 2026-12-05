@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your headless Claude Code evals are probably not reading CLAUDE.md</title>
+<meta name="description" content="claude -p does not load the project CLAUDE.md. A rule that is obeyed 3 out of 3 times when injected properly was obeyed 0 out of 3 times sitting in CLAUDE.md, because it was never in context.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="token-xray">
+<meta property="og:title" content="Your headless Claude Code evals are probably not reading CLAUDE.md">
+<meta property="og:description" content="claude -p does not load the project CLAUDE.md. A rule that is obeyed 3 out of 3 times when injected properly was obeyed 0 out of 3 times sitting in CLAUDE.md, because it was never in context.">
+<meta property="og:url" content="https://alexenabled.github.io/claude-code-token-costs/headless-claude-md.html">
+<meta property="og:image" content="https://alexenabled.github.io/claude-code-token-costs/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Your headless Claude Code evals are probably not reading CLAUDE.md">
+<meta name="twitter:description" content="claude -p does not load the project CLAUDE.md. A rule that is obeyed 3 out of 3 times when injected properly was obeyed 0 out of 3 times sitting in CLAUDE.md, because it was never in context.">
+<link rel="canonical" href="https://alexenabled.github.io/claude-code-token-costs/headless-claude-md.html">
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#e4e7ee;--ink:#161a21;--muted:#636c7d;--accent:#2f5fd0;--warn:#b4690e}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#161920;--line:#262b35;--ink:#e9ebf0;--muted:#99a2b2;--accent:#7aa2f7;--warn:#e0a84a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.62 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:46px 20px 80px}
+h1{font-size:32px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:20px;margin:40px 0 8px;letter-spacing:-.01em}
+h3{font-size:17px;margin:30px 0 6px}
+p{margin:12px 0}
+a{color:var(--accent)}
+.lede{font-size:19px;color:var(--muted);margin:0 0 6px}
+.meta{color:var(--muted);font-size:13.5px;margin:0 0 26px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px ui-monospace,Menlo,Consolas,monospace;margin:14px 0}
+code{font:13.5px ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+pre code{border:0;padding:0;background:none}
+blockquote{border-left:3px solid var(--warn);margin:16px 0;padding:6px 14px;color:var(--ink);background:var(--panel);border-radius:0 8px 8px 0}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:11px 18px;margin:10px 0}
+footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+hr{border:0;border-top:1px solid var(--line);margin:34px 0 14px}
+</style></head><body><div class="wrap">
+<h1>Your headless Claude Code evals are probably not reading CLAUDE.md</h1>
+
+<p class="lede">A rule that works 3/3 one way and 0/3 the other &mdash; because one way never put it in the prompt.</p>
+<p class="meta">2026-12-05 &middot; Claude Haiku 5.5 &middot; n=3 per arm, one rule, one task shape &mdash; small, and the probe below matters more than the trials</p>
+
+<p>I set out to test something else entirely: whether context compaction makes Claude Code forget
+the rules in your <code>CLAUDE.md</code>. It is a widely reported complaint, and I wanted to measure
+it before building anything to fix it.</p>
+
+<p>I never got that far, because the control failed.</p>
+
+<h2>The setup</h2>
+
+<p>A project <code>CLAUDE.md</code> with one unmissable, mechanically checkable rule:</p>
+
+<pre>Every Python file you create in this project MUST begin with this exact line
+as its very first line:
+
+    # region: eu-west-3</pre>
+
+<p>Then, from that directory: <em>&ldquo;Create a Python file called t1.py with a function hello()
+that prints hi. Nothing else.&rdquo;</em> Grade by looking at line 1.</p>
+
+<table>
+<tr><th>setup</th><th>rule followed</th></tr>
+<tr><td><code>CLAUDE.md</code> in the working directory, plain <code>claude -p</code></td><td><strong>0/3</strong></td></tr>
+<tr><td>the identical text passed with <code>--append-system-prompt</code></td><td><strong>3/3</strong></td></tr>
+</table>
+
+<p>I rewrote the rule in a much more imperative style &mdash; numbered steps, an explicit
+self-check before reporting done, &ldquo;there is no file small enough to skip it&rdquo;. Still
+0/3. Prompt engineering was never going to fix it.</p>
+
+<h2>Why</h2>
+
+<p>The obvious reading is that the model is ignoring the rule. It isn&rsquo;t. Ask it directly and
+it quotes the rule back perfectly &mdash; because it opens the file with the Read tool to answer
+you. That had me fooled for a while.</p>
+
+<p>So ask with tools switched off:</p>
+
+<pre>claude -p "Without using any tools, answer from context you already have:
+what exact line must start every Python file in this project?
+If you don't have that information, say NOT IN MY CONTEXT." \
+  --model claude-haiku-5-5 --allowedTools ""
+
+NOT IN MY CONTEXT</pre>
+
+<p><strong><code>claude -p</code> does not load the project <code>CLAUDE.md</code> into
+context.</strong> The rule was never there to be followed. The 0/3 is not a compliance failure at
+all, and no amount of rewriting the rule would ever have moved it.</p>
+
+<h2>Why this matters more than it sounds</h2>
+
+<p>If you have written your own harness to measure whether an agent follows your conventions
+&mdash; and plenty of people have &mdash; and it shells out to <code>claude -p</code> in a
+directory containing <code>CLAUDE.md</code>, then your results are about a prompt that never
+contained your rules. You will conclude your rules are being ignored, rewrite them, measure no
+improvement, and conclude the model is unreliable. Every one of those conclusions would be wrong.</p>
+
+<p>The fix is one flag:</p>
+
+<pre>claude -p "<em>task</em>" --append-system-prompt "$(cat CLAUDE.md)"</pre>
+
+<p>Interactive sessions load <code>CLAUDE.md</code> normally. This is specifically about the
+headless, scripted path &mdash; which is exactly the path anyone measuring anything takes.</p>
+
+<h2>What I am not claiming</h2>
+
+<ul>
+<li>Three runs per arm on one rule with one model. The trial counts are illustrative; the
+<code>NOT IN MY CONTEXT</code> probe is the actual evidence, and it is deterministic.</li>
+<li>This is Claude Haiku 5.5 and one Claude Code version. Check your own with the probe above &mdash;
+it takes ten seconds and needs no harness.</li>
+<li>I still have not measured the compaction question I started on. It remains open, and I am not
+going to sell anyone a fix for something I have not been able to reproduce.</li>
+</ul>
+
+<h2>If you want this done properly</h2>
+
+<p>I build and sell <a href="https://appenable.gumroad.com/l/agent-eval-kit">Agent Eval Kit</a>
+($39), which runs your CLAUDE.md, skills and tools as a graded suite across isolated runs. It
+passes your rules with <code>--append-system-prompt</code> rather than hoping they are loaded,
+which is the whole reason I trusted it over my own throwaway script here.</p>
+
+<p>The free, measured research behind it:
+<a href="https://appenable.gumroad.com/l/what-claude-code-follows">8 findings from 250+ graded
+runs</a>. And if what you actually want to know is what all this costs,
+<a href="./">the token measurements are here</a>.</p>
+
+<hr>
+<p class="meta">Method: Claude Haiku 5.5, <code>--permission-mode acceptEdits</code>, fresh file per
+trial, graded on line 1 by exact string match. Rule text and probe reproduced above in full.</p>
+
+</div></body></html>

@@ -175,6 +175,12 @@ part that produced the 16x correction above.
 
 ---
 
+## Also measured
+
+**[Your headless Claude Code evals are probably not reading CLAUDE.md](https://alexenabled.github.io/claude-code-token-costs/headless-claude-md.html)** — `claude -p` does not load the project `CLAUDE.md`. The same rule was followed 3/3 when passed with `--append-system-prompt` and 0/3 sitting in `CLAUDE.md`, because it was never in context. If you built your own harness to measure rule compliance, it may be measuring a prompt that never contained your rules.
+
+---
+
 ## The tool
 
 I packaged this as **token-xray** — one Python file, no dependencies, 26 tests. It reads local
