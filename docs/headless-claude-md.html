@@ -94,6 +94,27 @@ NOT IN MY CONTEXT</pre>
 context.</strong> The rule was never there to be followed. The 0/3 is not a compliance failure at
 all, and no amount of rewriting the rule would ever have moved it.</p>
 
+<h2>It is specifically CLAUDE.md</h2>
+
+<p>The tempting conclusion is that headless mode is a stripped-down thing that loads none of your
+project setup. That is not what happens. I probed the neighbours:</p>
+
+<table>
+<tr><th>project feature</th><th>available under <code>claude -p</code>?</th></tr>
+<tr><td>Skill in <code>.claude/skills/</code></td><td><strong>yes</strong> &mdash; answered from it with tools disabled</td></tr>
+<tr><td><code>SessionStart</code> hook in <code>.claude/settings.json</code></td><td><strong>yes</strong> &mdash; fired</td></tr>
+<tr><td><code>CLAUDE.md</code> at the project root</td><td><strong>no</strong></td></tr>
+</table>
+
+<p>Skills load. Hooks fire. The one thing that does not arrive is the file most people put their
+conventions in. Asked to account for what it could see, the model listed it itself: <em>&ldquo;the
+only project information is the working directory, the git status, and the skill and tool lists.
+No CLAUDE.md or coding standard was loaded.&rdquo;</em></p>
+
+<p>I also ruled out the obvious confounder &mdash; that my test directory was not a repository.
+Running <code>git init</code> and committing changed nothing; the probe still returns
+<code>NOT IN MY CONTEXT</code>.</p>
+
 <h2>Why this matters more than it sounds</h2>
 
 <p>If you have written your own harness to measure whether an agent follows your conventions
@@ -113,7 +134,8 @@ headless, scripted path &mdash; which is exactly the path anyone measuring anyth
 
 <ul>
 <li>Three runs per arm on one rule with one model. The trial counts are illustrative; the
-<code>NOT IN MY CONTEXT</code> probe is the actual evidence, and it is deterministic.</li>
+<code>NOT IN MY CONTEXT</code> probe is the actual evidence, it is deterministic, and it holds both
+inside and outside a git repository.</li>
 <li>This is Claude Haiku 5.5 and one Claude Code version. Check your own with the probe above &mdash;
 it takes ten seconds and needs no harness.</li>
 <li>I still have not measured the compaction question I started on. It remains open, and I am not
