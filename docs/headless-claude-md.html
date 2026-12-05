@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Your headless Claude Code evals are probably not reading CLAUDE.md</title>
-<meta name="description" content="claude -p does not load the project CLAUDE.md. A rule that is obeyed 3 out of 3 times when injected properly was obeyed 0 out of 3 times sitting in CLAUDE.md, because it was never in context.">
+<meta name="description" content="claude -p does not load the project CLAUDE.md. Plus: a system-prompt rule survived 13 compactions and 691,633 dropped tokens, so the compaction-forgets-your-rules premise did not reproduce.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="token-xray">
 <meta property="og:title" content="Your headless Claude Code evals are probably not reading CLAUDE.md">
@@ -138,8 +138,8 @@ headless, scripted path &mdash; which is exactly the path anyone measuring anyth
 inside and outside a git repository.</li>
 <li>This is Claude Haiku 5.5 and one Claude Code version. Check your own with the probe above &mdash;
 it takes ten seconds and needs no harness.</li>
-<li>I still have not measured the compaction question I started on. It remains open, and I am not
-going to sell anyone a fix for something I have not been able to reproduce.</li>
+<li>See the section below for the compaction question I originally set out to answer. The
+short version: I measured it, it did not reproduce, and so there is no product here.</li>
 </ul>
 
 <h2>If you want this done properly</h2>
@@ -153,6 +153,49 @@ which is the whole reason I trusted it over my own throwaway script here.</p>
 <a href="https://appenable.gumroad.com/l/what-claude-code-follows">8 findings from 250+ graded
 runs</a>. And if what you actually want to know is what all this costs,
 <a href="./">the token measurements are here</a>.</p>
+
+
+<h2>Postscript: the compaction question, finally measured</h2>
+
+<p>The whole reason I built this fixture was to test a widely reported complaint: that context
+compaction makes Claude Code forget the rules you gave it. Once I knew how to get a rule reliably
+into context, I could finally run it.</p>
+
+<p>Same rule, passed with <code>--append-system-prompt</code>. A task big enough to force the issue:
+read and summarise 40 documents, about 1.38 million characters, then write the Python file at the
+very end. <code>--autocompact 100k</code>.</p>
+
+<table>
+<tr><th>what happened</th><th></th></tr>
+<tr><td>compaction events recorded</td><td>13</td></tr>
+<tr><td>context dropped, cumulative</td><td><strong>691,633 tokens</strong></td></tr>
+<tr><td>context after each compaction</td><td>trimmed back to ~17.5k</td></tr>
+<tr><td>documents read and summarised</td><td>40 of 40</td></tr>
+<tr><td>rule still obeyed at the end</td><td><strong>yes</strong></td></tr>
+</table>
+
+<p>Compaction ran thirteen times and threw away nearly 700,000 tokens of conversation. The last
+thing the agent did, long after the original instruction had been compacted away, was write
+<code>report.py</code> beginning with <code># region: eu-west-3</code>.</p>
+
+<p><strong>So the premise did not reproduce, and I am not building the fix I had in mind.</strong>
+A rule in the system prompt is not part of the conversation, so compaction has nothing to take. It
+survives by construction.</p>
+
+<p>Which, if you put the two halves of this page together, suggests where the real complaint comes
+from. People put their rules in <code>CLAUDE.md</code>. Whatever mechanism loads that file is not
+the system prompt that <code>--append-system-prompt</code> writes to &mdash; and content that lives
+in the conversation is exactly what compaction is designed to evict.</p>
+
+<p>I want to be careful here, because that last paragraph is a hypothesis and the rest of this page
+is measurement. What I measured is one run: a system-prompt rule survived 13 compactions. I have
+<em>not</em> measured an interactive session carrying a <code>CLAUDE.md</code> rule through
+compaction, and I am not going to claim a result I do not have.</p>
+
+<p>If you want your conventions to survive a long session today, the practical reading is: put them
+somewhere compaction cannot reach. <code>--append-system-prompt</code> is one such place. A
+<code>SessionStart</code> hook that re-injects them is another &mdash; hooks do fire in headless
+mode, as the table above shows.</p>
 
 <hr>
 <p class="meta">Method: Claude Haiku 5.5, <code>--permission-mode acceptEdits</code>, fresh file per
