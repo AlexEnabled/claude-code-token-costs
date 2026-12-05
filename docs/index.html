@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The "wasted tokens" number everyone quotes is about 16x too high</title>
+<meta name="description" content="34,434 real Claude Code requests, measured from the transcripts it already writes. Where the tokens went, and why the standard way of pricing the waste overstates it by sixteen times.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="token-xray">
+<meta property="og:title" content="The &ldquo;wasted tokens&rdquo; number everyone quotes is about 16x too high">
+<meta property="og:description" content="34,434 real Claude Code requests, measured from the transcripts it already writes. Where the tokens went, and why the standard way of pricing the waste overstates it by sixteen times.">
+<meta property="og:url" content="https://alexenabled.github.io/claude-code-token-costs/">
+<meta property="og:image" content="https://alexenabled.github.io/claude-code-token-costs/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The &ldquo;wasted tokens&rdquo; number everyone quotes is about 16x too high">
+<meta name="twitter:description" content="34,434 real Claude Code requests, measured from the transcripts it already writes. Where the tokens went, and why the standard way of pricing the waste overstates it by sixteen times.">
+<meta name="twitter:image" content="https://alexenabled.github.io/claude-code-token-costs/cover.png">
+<link rel="canonical" href="https://alexenabled.github.io/claude-code-token-costs/">
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#e4e7ee;--ink:#161a21;--muted:#636c7d;--accent:#2f5fd0;--warn:#b4690e}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#161920;--line:#262b35;--ink:#e9ebf0;--muted:#99a2b2;--accent:#7aa2f7;--warn:#e0a84a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.62 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:46px 20px 80px}
+h1{font-size:32px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:20px;margin:40px 0 8px;letter-spacing:-.01em}
+h3{font-size:17px;margin:30px 0 6px}
+p{margin:12px 0}
+a{color:var(--accent)}
+.lede{font-size:19px;color:var(--muted);margin:0 0 6px}
+.meta{color:var(--muted);font-size:13.5px;margin:0 0 26px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px ui-monospace,Menlo,Consolas,monospace;margin:14px 0}
+code{font:13.5px ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+pre code{border:0;padding:0;background:none}
+blockquote{border-left:3px solid var(--warn);margin:16px 0;padding:6px 14px;color:var(--ink);background:var(--panel);border-radius:0 8px 8px 0}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:11px 18px;margin:10px 0}
+footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+hr{border:0;border-top:1px solid var(--line);margin:34px 0 14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>The &ldquo;wasted tokens&rdquo; number everyone quotes is about 16x too high</h1>
+
+<p class="lede">34,434 real Claude Code requests, measured.</p>
+<p class="meta">2026-12-05 &middot; 1,318 sessions &middot; 4.70 billion input tokens &middot; token counts exact, dollars estimated</p>
+
+<p>Claude Code writes a transcript of every session to <code>~/.claude/projects</code>. Those files
+carry the API&rsquo;s own per-request usage accounting &mdash; and, in recent versions, the exact
+<em>shape</em> of each request, including every tool schema sent with it.</p>
+
+<p>That is enough to answer a question I had not seen answered with data: not &ldquo;how do I cut my
+token bill&rdquo;, but <strong>where does it actually go?</strong></p>
+
+<h2>The finding that changed my mind</h2>
+
+<p>I started out expecting to find waste and cut it. I found the waste. Then I found out it was
+worth about a twentieth of what the standard arithmetic says.</p>
+
+<p><strong>59 tool schemas were sent on request after request and never once invoked</strong>,
+costing 30.67M tokens. That is the number a &ldquo;cut your AI bill&rdquo; post would quote.
+Multiply by the input rate and you get a headline: <em>$117 of pure waste.</em></p>
+
+<p>It isn&rsquo;t $117. It&rsquo;s about <strong>$7.43</strong>.</p>
+
+<pre>    priced as cache reads   $7.43   &lt;- realistic
+    priced as fresh input   $117    &lt;- what the naive figure implies</pre>
+
+<p>Tool schemas sit at the very front of the prompt. That makes them the single most
+<em>cached</em> thing in it &mdash; and on this data <strong>97.0% of input tokens were served from
+cache</strong>, billed at roughly a twentieth of the input rate. The tokens you would
+&ldquo;save&rdquo; by deleting a tool are the cheapest tokens you have.</p>
+
+<p>The standard method &mdash; count removable tokens, multiply by the input price &mdash;
+overstates the saving here by about <strong>16x</strong>. The trim is still worth doing. It is not
+the transformation it looks like.</p>
+
+<h2>Where the money actually went</h2>
+
+<table>
+<tr><th>model</th><th>requests</th><th>input (incl. cache)</th><th>output</th><th>est. cost</th></tr>
+<tr><td>Opus 5.5</td><td>16,202</td><td>3.17B</td><td>12.07M</td><td>$1,362</td></tr>
+<tr><td>Opus 5</td><td>4,333</td><td>962.40M</td><td>4.90M</td><td>$778</td></tr>
+<tr><td>Haiku 5.5</td><td>8,832</td><td>385.99M</td><td>13.76M</td><td>$18.15</td></tr>
+<tr><td>Sonnet 5.5</td><td>4,634</td><td>177.69M</td><td>2.63M</td><td>$90.46</td></tr>
+<tr><td><strong>total</strong></td><td><strong>34,434</strong></td><td><strong>4.70B</strong></td><td><strong>33.37M</strong></td><td><strong>~$2,249</strong></td></tr>
+</table>
+
+<p>Haiku did 8,832 requests &mdash; 26% of all traffic &mdash; for <strong>0.8% of the cost</strong>.
+That ratio is the single biggest lever on this list, and it has nothing to do with trimming tool
+schemas.</p>
+
+<h3>Cache</h3>
+
+<pre>served from cache          4.56B    97.0%
+written to cache         138.72M     3.0%
+    of which 1h TTL      120.27M   (billed at 2x input)
+    of which 5m TTL       18.45M   (billed at 1.25x input)
+never cached              71.04k</pre>
+
+<p>97% is healthy, and it is also the reason the waste number above collapses. Note the split: most
+cache writes were at the 1-hour TTL, which bills at <strong>2x</strong> input, not 1.25x. Cache
+writes are not free, and a prompt prefix that keeps getting invalidated pays that premium every
+time.</p>
+
+<h3>Fixed overhead</h3>
+
+<pre>Across 17,214 requests, before a single word of conversation:
+
+  system prompt          43.28M tokens   (2.51k per request)
+  tool schemas          211.96M tokens   (12.31k per request)
+  fixed overhead        255.24M tokens</pre>
+
+<p><strong>~14.8k tokens of fixed prefix on every single request</strong>, five-sixths of it tool
+schemas. As a share of all billed input that is only 5%, because conversations grow much larger
+than their prefix &mdash; but it is the part you pay on request one and on request ten thousand.</p>
+
+<h3>Thinking</h3>
+
+<p><strong>15.98M thinking tokens &mdash; 47.9% of all output.</strong> Billed as output. On a long
+Opus session this is a bigger line item than anything in the schema table, and <code>effort</code>
+is the lever.</p>
+
+<h2>The specific tools</h2>
+
+<table>
+<tr><th>tool</th><th>per request</th><th>requests carried</th><th>total</th><th>actually called</th></tr>
+<tr><td>Artifact</td><td>7.56k</td><td>3,841</td><td>29.03M</td><td>161</td></tr>
+<tr><td>ScheduleWakeup</td><td>1.32k</td><td>15,937</td><td>20.97M</td><td><strong>2</strong></td></tr>
+<tr><td>Agent</td><td>1.17k</td><td>17,119</td><td>20.10M</td><td>119</td></tr>
+<tr><td>Bash</td><td>1.10k</td><td>17,120</td><td>18.80M</td><td>24,921</td></tr>
+<tr><td>ReportFindings</td><td>682</td><td>16,409</td><td>11.19M</td><td><strong>0</strong></td></tr>
+<tr><td>Read</td><td>543</td><td>17,120</td><td>9.30M</td><td>339</td></tr>
+<tr><td>ListAgents</td><td>560</td><td>16,409</td><td>9.19M</td><td><strong>1</strong></td></tr>
+</table>
+
+<p><code>Bash</code> is what a well-earned schema looks like: 18.80M tokens, 24,921 calls.
+<code>ScheduleWakeup</code> cost more than <code>Bash</code> and was called twice.</p>
+
+<p>Rolled up by MCP server, which is the unit you actually toggle:</p>
+
+<table>
+<tr><th>server</th><th>tools</th><th>tokens</th><th>calls</th></tr>
+<tr><td>claude-artifacts</td><td>8</td><td>11.80M</td><td>7</td></tr>
+<tr><td>Gmail</td><td>19</td><td>11.12M</td><td>106</td></tr>
+<tr><td>Claude Docs</td><td>5</td><td>1.31M</td><td><strong>0</strong></td></tr>
+<tr><td>Gumroad</td><td>32</td><td>884.52k</td><td>298</td></tr>
+<tr><td>Google Calendar</td><td>2</td><td>552.30k</td><td><strong>0</strong></td></tr>
+<tr><td>Google Drive</td><td>2</td><td>548.09k</td><td><strong>0</strong></td></tr>
+</table>
+
+<p>Three servers carried on every request for eleven days and never called once. Gumroad is the
+counter-example worth noticing: <strong>32 tools for 884k tokens</strong> &mdash; one thirteenth the
+cost of Gmail&rsquo;s 19, and the most-used server on the list (298 calls). Tool <em>count</em> is a
+bad proxy for cost; schema <em>size</em> is the thing.</p>
+
+<h2>Measure your own</h2>
+
+<p>The transcripts are JSONL. Two record types carry everything above:</p>
+
+<ul>
+<li><code>assistant</code> records hold <code>message.usage</code> &mdash; <code>input_tokens</code>,
+<code>output_tokens</code>, <code>cache_read_input_tokens</code>,
+<code>cache_creation_input_tokens</code>, and <code>cache_creation</code> split into
+<code>ephemeral_5m_input_tokens</code> / <code>ephemeral_1h_input_tokens</code>. Also
+<code>output_tokens_details.thinking_tokens</code>.</li>
+<li><code>api-request-shape</code> records hold the full <code>system</code> array and
+<code>tools</code> array for a request shape, keyed by <code>shapeHash</code>;
+<code>api-request</code> records reference that hash.</li>
+</ul>
+
+<p>So you can attribute cost to individual tool schemas without instrumenting anything. Here is the
+whole idea in twenty lines:</p>
+
+<pre>import json, glob, os, collections
+
+usage = collections.Counter()
+calls = collections.Counter()
+
+for path in glob.glob(os.path.expanduser("~/.claude/projects/**/*.jsonl"), recursive=True):
+    for line in open(path, encoding="utf-8", errors="replace"):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        msg = d.get("message") or {}
+        u = msg.get("usage") or {}
+        for k in ("input_tokens", "output_tokens",
+                  "cache_read_input_tokens", "cache_creation_input_tokens"):
+            usage[k] += u.get(k) or 0
+        for block in msg.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                calls[block["name"]] += 1
+
+print(usage)
+print(calls.most_common(20))</pre>
+
+<p>That gets you totals and call counts. Attributing <em>schema</em> cost needs the
+<code>api-request-shape</code> join, and pricing it honestly needs the cache split &mdash; which is
+the part everyone skips, and the part that produced the 16x correction above.</p>
+
+<h3>Two caveats worth stating</h3>
+
+<ul>
+<li>The split of the prompt into system prompt versus individual schemas is an
+<strong>estimate</strong> from serialized size. The API reports one total per request, not a
+breakdown. Do not let anyone (including me) present that split as measured.</li>
+<li>Resist the temptation to &ldquo;calibrate&rdquo; a chars-per-token ratio by dividing your billed
+cache tokens by your prefix size. Those totals cover the whole conversation, not just the prefix, so
+the ratio is arithmetic dressed up as a measurement. Use <code>count_tokens</code> if you need it
+exact.</li>
+</ul>
+
+<h2>The tool</h2>
+
+<p>I packaged this as <strong>token-xray</strong> &mdash; one Python file, no dependencies, 26
+tests. It reads local transcripts, sends nothing anywhere, needs no API key, and prints every
+section above against your own data, including the honest-versus-naive bracket.</p>
+
+<p><a href="https://appenable.gumroad.com/l/token-xray">appenable.gumroad.com/l/token-xray</a>
+&mdash; $39.</p>
+
+<p>It is paid, which I would rather say plainly than bury. Everything needed to reproduce the method
+is above, and the twenty lines will get most people most of the way.
+<a href="https://github.com/AlexEnabled/claude-code-token-costs">Source of this page and the raw
+numbers on GitHub.</a></p>
+
+<hr>
+<p class="meta">Numbers from one developer&rsquo;s usage, 2026-11-24 to 2026-12-05. Token counts
+exact; dollars estimated from list prices. Project and session names omitted.</p>
+
+</div>
+</body>
+</html>
