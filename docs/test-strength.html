@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every broken test suite scored a perfect 1.000</title>
+<meta name="description" content="599 validated mutants, 32 runs. Tests written by a coding agent score about 0.98 on mutation. The three suites that did not even run scored 1.000, and coverage could not tell any of them apart.">
+<link rel="canonical" href="https://alexenabled.github.io/claude-code-token-costs/test-strength.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Every broken test suite scored a perfect 1.000">
+<meta property="og:description" content="Do the tests your coding agent writes actually catch bugs? 599 validated mutants, measured.">
+<meta property="og:url" content="https://alexenabled.github.io/claude-code-token-costs/test-strength.html">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="site.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Article",
+"headline":"Every broken test suite scored a perfect 1.000",
+"description":"Mutation testing of tests written by a coding agent: 599 validated mutants, 32 runs.",
+"author":{"@type":"Person","name":"Alex"},"datePublished":"2026-12-06",
+"mainEntityOfPage":{"@type":"WebPage","@id":"https://alexenabled.github.io/claude-code-token-costs/test-strength.html"}}
+</script>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Every broken test suite scored a perfect 1.000</h1>
+<p class="lede">Do the tests your coding agent writes actually catch bugs? I planted 599 validated defects and ran 32 suites at them. The interesting number is not the one I went looking for.</p>
+<p class="meta">Alex &middot; 6 December 2026 &middot; 4 modules, 27 functions, 599 validated mutants, &euro;1.32 of usage</p>
+
+<h2>The measure</h2>
+
+<p>Mutation testing: change one thing in the code so it behaves differently, run the suite, see whether it fails. The share of planted changes a suite catches is its <strong>mutation score</strong>. Unlike coverage, you cannot satisfy it by executing a line without checking what the line did.</p>
+
+<p>The published numbers are all for single-shot generation &mdash; one prompt, one answer, no tools. A comparative study puts LLM-written suites at a peak of 0.546 against 0.690 for human-written ones. A 2026 empirical study of tests written by <em>coding agents</em> measured assertion density and coverage, found both healthy, and said explicitly that mutation testing is what would settle whether that translates into fault detection. Nobody had run it.</p>
+
+<h2>What I expected to find, and did</h2>
+
+<p>Four arms, each adding one capability, on Haiku:</p>
+
+<table>
+<tr><th>arm</th><th>mutation score</th><th>cost per run</th></tr>
+<tr><td>one prompt, no tools</td><td>0.9712</td><td>$0.0053</td></tr>
+<tr><td>agent, may run pytest</td><td>0.9843</td><td>$0.0239</td></tr>
+<tr><td>agent + coverage target</td><td>0.9933</td><td>$0.0250</td></tr>
+<tr><td>agent + surviving mutants fed back</td><td><strong>1.0000</strong></td><td>$0.1494</td></tr>
+</table>
+
+<p>Monotone, unsurprising, and much higher than the published single-shot figures. Mutation-guided iteration reached 1.000 in every case, for about eight times the first round's cost.</p>
+
+<h2>What I did not expect</h2>
+
+<p>Three of the 32 first-round suites <strong>failed against the unmodified module</strong> &mdash; they do not pass on correct code. All three came from the same arm: the one with no tools, which cannot run what it writes. Every arm that could execute produced a working suite, 29 times out of 29.</p>
+
+<blockquote>All three broken suites scored a mutation score of <strong>1.000</strong>.</blockquote>
+
+<p>Of course they did. A suite that fails on correct code fails against every mutant too, and a mutation score that does not check validity first counts each of those failures as a kill. One of the three was not valid Python at all. It still scored 1.000.</p>
+
+<p>So the thing an executing agent buys you is not sharper tests. It is tests that <em>exist</em>. If you take one thing from this: <strong>run the suite against the unmodified code before you believe any number computed from it.</strong></p>
+
+<h2>Coverage could not tell any of them apart</h2>
+
+<p>Every arm reached <strong>100% statement coverage and 100% decision coverage</strong>, in every valid run, on every module. The mutation scores over those same runs range from 0.96 to 1.00 &mdash; one suite leaves five planted defects alive, another leaves none.</p>
+
+<p>If coverage were the measure, these suites would be identical. It is not a measure of whether anything was checked.</p>
+
+<h2>Taking the docstrings away changed nothing</h2>
+
+<p>Half the runs used modules whose docstrings state the behaviour &mdash; the inclusive boundary, the rounding direction, which end of the range is excluded. The other half used byte-identical code with every docstring cut to one line. One-shot went 0.9712 with them and 0.9841 without; the agent 0.9843 against 0.9747. Both differences are smaller than the spread between modules and one has the wrong sign.</p>
+
+<p>The reason matters more than the result. The model has the code in front of it, and <strong>for a mutation score the code is the specification</strong>: a test written from the implementation pins what the implementation does, a mutant changes what it does, so the test fails. Documentation is irrelevant to that loop.</p>
+
+<h2>Which is the limit of the whole measure</h2>
+
+<p>A mutation score is regression-detection power. It is not correctness.</p>
+
+<p>A suite written from an implementation ratifies that implementation, bug and all. If a function rounds the wrong way, tests generated from it assert the wrong rounding, score beautifully against every mutant, and will defend the bug against whoever later fixes it. Nothing here measures that. The experiment that would &mdash; plant a defect where the code contradicts its own docstring, and see which one the generated suite asserts &mdash; is the obvious next one, and I have not run it.</p>
+
+<h2>The part that applies to anyone measuring this</h2>
+
+<p>A mutation score is only as honest as its mutants. The standard way it gets inflated is the <em>equivalent mutant</em>: an edit no input can reveal, which survives every possible suite and is counted against it anyway. So every mutant here was kept only if some input tells it apart from the original, with the witness recorded. 43 of 642 were discarded that way.</p>
+
+<p>The inputs you validate with turn out to decide the answer. Mine come in two kinds: edge cases written by hand from the docstrings, and a few hundred seeded random draws per function. Only <strong>18 of 599</strong> kept mutants need a random draw to be distinguishable at all &mdash; and they behave completely differently:</p>
+
+<table>
+<tr><th>mutants</th><th>killed by a careful hand-written suite</th></tr>
+<tr><td>distinguishable by a hand-picked edge case</td><td><strong>276 of 282 (97.9%)</strong></td></tr>
+<tr><td>distinguishable only by a random draw</td><td><strong>1 of 8 (12.5%)</strong></td></tr>
+</table>
+
+<p>On one module the two sets score the same unchanged suite at 0.9832 and 0.9512: a 3.2-point difference produced by four mutants. A human picks edge cases out of the documentation and then writes tests against those same edges, so a mutant set validated on hand-picked inputs is quietly selected for being catchable.</p>
+
+<blockquote>Any mutation score built on hand-validated mutants, or on mutants that were never validated at all, is optimistic by roughly that much.</blockquote>
+
+<h2>How hard is this corpus? Easier than the literature's</h2>
+
+<p>I wrote two careful suites by hand, from the docstrings, without looking at the mutant list: 0.9512 and 0.9581, both at 100% coverage. Against a published human baseline of 0.690 on real-world benchmarks, that says plainly that 27 small pure functions are an easier target than the code those studies used. Read every number above with that in mind.</p>
+
+<h2>Four times the measurement was wrong first</h2>
+
+<p>Each of these made the answer look <em>better</em> than it was, which is the direction that does not announce itself.</p>
+
+<ol>
+<li><strong>The grader scored a file that was not a test file at 1.000.</strong> It copied each suite under its own name; pytest only collects <code>test_*.py</code>, so a saved answer collected nothing, exited 5, and every mutant counted as killed because the exit code was non-zero.</li>
+<li><strong>Joining every fenced block in a one-shot answer.</strong> With no tools, a model narrated a tool call it could not make; the pseudo-XML went into the &ldquo;test file&rdquo;, which then did not parse &mdash; and an uncollectable file scores 1.000.</li>
+<li><strong><code>--tools</code> without <code>--allowedTools</code>.</strong> The first agent trial wrote no file and logged a permission denial: the first flag decides which schemas are sent, the second which calls are allowed.</li>
+<li><strong>A validation cache keyed without the input source</strong>, so random draw 0 was compared against the original&rsquo;s result for hand-written input 0. Every mutant looked distinguishable and the equivalent count fell to zero &mdash; a suspiciously perfect result that was the bug announcing itself.</li>
+</ol>
+
+<h2>The harness</h2>
+
+<p>Corpus, oracle, seven mutation operators with validation, a dependency-free coverage tracer, the grader, the eight-arm runner, the figure pipeline and an offline test suite that needs no network and no API &mdash; plus every recorded run as raw CSV, including the rows thrown away.</p>
+
+<p><a class="cta" href="https://appenable.gumroad.com/l/ymouwf">Test Strength &mdash; &euro;49</a></p>
+
+<p>Point it at your own modules, write the oracle for them, and you get your own figure instead of mine. Every number on this page is in the report, and the method is above if you would rather build it yourself.</p>
+
+<footer>
+<p class="meta">More measured notes on coding agents: <a href="https://alexenabled.github.io/">alexenabled.github.io</a></p>
+</footer>
+
+</div>
+</body>
+</html>
