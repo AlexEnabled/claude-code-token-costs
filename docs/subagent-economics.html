@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When do Claude Code subagents actually pay for themselves?</title>
+<meta name="description" content="Measured across four repositories: splitting an audit between subagents costs about double at 1,668 lines and is 4.3x cheaper at 10,328. The crossover, the mechanism, and the precision collapse nobody warns you about.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="measured Claude Code">
+<meta property="og:title" content="When do Claude Code subagents actually pay for themselves?">
+<meta property="og:description" content="Measured across four repositories: splitting an audit between subagents costs about double at 1,668 lines and is 4.3x cheaper at 10,328. The crossover, the mechanism, and the precision collapse nobody warns you about.">
+<meta property="og:url" content="https://alexenabled.github.io/claude-code-token-costs/subagent-economics.html">
+<meta property="og:image" content="https://alexenabled.github.io/claude-code-token-costs/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="When do Claude Code subagents actually pay for themselves?">
+<meta name="twitter:description" content="Measured across four repositories: splitting an audit between subagents costs about double at 1,668 lines and is 4.3x cheaper at 10,328. The crossover, the mechanism, and the precision collapse nobody warns you about.">
+<meta name="twitter:image" content="https://alexenabled.github.io/claude-code-token-costs/cover.png">
+<link rel="canonical" href="https://alexenabled.github.io/claude-code-token-costs/subagent-economics.html">
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--line:#e4e7ee;--ink:#161a21;--muted:#636c7d;--accent:#2f5fd0;--warn:#b4690e}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#161920;--line:#262b35;--ink:#e9ebf0;--muted:#99a2b2;--accent:#7aa2f7;--warn:#e0a84a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.62 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:46px 20px 80px}
+h1{font-size:32px;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:20px;margin:40px 0 8px;letter-spacing:-.01em}
+h3{font-size:17px;margin:30px 0 6px}
+p{margin:12px 0}
+a{color:var(--accent)}
+.lede{font-size:19px;color:var(--muted);margin:0 0 6px}
+.meta{color:var(--muted);font-size:13.5px;margin:0 0 26px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px ui-monospace,Menlo,Consolas,monospace;margin:14px 0}
+code{font:13.5px ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+pre code{border:0;padding:0;background:none}
+blockquote{border-left:3px solid var(--warn);margin:16px 0;padding:6px 14px;color:var(--ink);background:var(--panel);border-radius:0 8px 8px 0}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:11px 18px;margin:10px 0}
+footer{margin-top:46px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+td:not(:first-child),th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+hr{border:0;border-top:1px solid var(--line);margin:34px 0 14px}
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Article","headline":"When do Claude Code subagents actually pay for themselves?",
+"description":"Measured across four repositories: splitting an audit between subagents costs about double at 1,668 lines and is 4.3x cheaper at 10,328. The crossover, the mechanism, and the precision collapse nobody warns you about.","url":"https://alexenabled.github.io/claude-code-token-costs/subagent-economics.html","datePublished":"2026-12-06",
+"author":{"@type":"Person","name":"Alex"},
+"publisher":{"@type":"Person","name":"Alex"}}
+</script>
+</head>
+<body>
+<div class="wrap">
+<h1>When do Claude Code subagents actually pay for themselves?</h1>
+
+<p class="lede">Splitting the work costs about double at 1,668 lines and is 4.3x cheaper at
+10,328. Here is the crossover, why it happens, and the thing that breaks past it.</p>
+
+<p class="meta">Measured 2026-12-05 and 2026-12-06 &middot; 36 trials &middot; Haiku 5.5 and
+Sonnet 5.5 &middot; every figure from the CLI&rsquo;s own accounting</p>
+
+<p>Advice about subagents is architectural. Split the work. Use a cheap model for the workers.
+Keep the orchestrator&rsquo;s context clean. It sounds right, and I could not find anybody who
+had measured it, so I did.</p>
+
+<p>One task: find every function in a generated Python library whose docstring makes a claim its
+own body contradicts. A promised <code>ValueError</code> the code never raises. A bound documented
+as inclusive that the range excludes. An argument described as untouched that gets mutated. The
+defects are planted, so the answer set is exact, and they cannot be grepped or scripted &mdash; no
+pattern matches a disagreement between prose and behaviour.</p>
+
+<p>Then the same task at four sizes, attacked seven ways.</p>
+
+<h2>The crossover</h2>
+
+<p>One Haiku session against a Haiku orchestrator with Haiku scanners. Nothing changes but how
+much code there is.</p>
+
+<table>
+<tr><th>repository</th><th>lines</th><th>delegation costs</th><th>recall, solo</th><th>recall, delegated</th></tr>
+<tr><td>small</td><td>1,668</td><td>1.97x as much</td><td>1.000</td><td>1.000</td></tr>
+<tr><td>large</td><td>4,155</td><td>1.2x as much</td><td>1.000</td><td>1.000</td></tr>
+<tr><td>xlarge</td><td>10,328</td><td>0.23x as much</td><td>0.975</td><td>0.975</td></tr>
+</table>
+
+<p>Below about four thousand lines you pay double for an identical answer. Somewhere between four
+and ten thousand it inverts, and at ten thousand lines delegation is <strong>4.3 times
+cheaper</strong> &mdash; $0.0755 against $0.3246 &mdash; for the same recall to three decimal
+places, in half the wall time.</p>
+
+<h2>It is about turns, not tokens</h2>
+
+<table>
+<tr><th>repository</th><th>solo turns</th><th>delegated turns</th><th>solo output tokens</th><th>delegated output tokens</th></tr>
+<tr><td>small</td><td>27</td><td>8</td><td>7,881</td><td>6,471</td></tr>
+<tr><td>large</td><td>63.5</td><td>4.5</td><td>20,763.5</td><td>3,993.5</td></tr>
+<tr><td>xlarge</td><td>153.5</td><td>7.5</td><td>61,727.5</td><td>10,593</td></tr>
+</table>
+
+<p>A solo session reading 10,328 lines took <strong>153.5 turns</strong>, and every one re-sent a
+context that had grown by another file. The orchestrator took <strong>7.5</strong>, because it
+never opened a module. A 20.47x difference in turns is the entire mechanism.</p>
+
+<p>So the rule is not &ldquo;delegate big jobs&rdquo;. It is: delegate when one session would have
+to hold more than it can, because that is the point at which you start paying for the same context
+again and again.</p>
+
+<h2>The thing that breaks past the crossover</h2>
+
+<p>The first three repositories are dense &mdash; a defect every ten functions. Every arm scored
+1.000 precision on the middle one, so precision looked solved. So I built a fourth the same size
+as the biggest: 10,470 lines, 1,152 functions, and only <strong>six</strong> planted defects, with
+201 functions whose docstrings claim nothing checkable at all. A needle hunt, and a realistic one:
+most code you audit is fine.</p>
+
+<table>
+<tr><th>sparse repository, 6 defects in 1,152 functions</th><th>recall</th><th>precision</th></tr>
+<tr><td>one Haiku session (2 trials)</td><td>1.000</td><td>1.000</td></tr>
+<tr><td>Haiku orchestrator + Haiku scanners (2 trials)</td><td>0.917</td><td>0.714</td></tr>
+</table>
+
+<p>The solo arm was perfect twice. The delegated arm failed both times and in opposite directions:
+one trial found all six and reported fourteen &mdash; eight false positives, every one on a
+function whose docstring is accurate &mdash; and the other reported cleanly but missed one.</p>
+
+<blockquote>A scanner handed twenty modules and told to find contradictions cannot see that the
+base rate across the repository is one in two hundred, because it cannot see the repository. Asked
+to find something in a slice containing nothing, it finds something. The orchestrator cannot catch
+it, because it never read the code.</blockquote>
+
+<p>If you delegate a search: give the workers the base rate, say plainly that returning nothing is
+a valid answer, and treat the merged list as candidates rather than results.</p>
+
+<h2>The recommended pattern is never the cheapest thing you can do</h2>
+
+<p>A Sonnet orchestrator with Haiku workers is the standard advice. It works &mdash; 1.000, 1.000
+and 0.990 recall across the three dense sizes. It was also never the cheapest option: 13.82x,
+7.87x and 1.08x the cost of simply using Haiku. Against solo <em>Sonnet</em> it does earn its keep,
+costing 0.29x as much at 10,328 lines. But if the question is how to get this done cheaply, the
+answer every time was Haiku &mdash; alone, or under a Haiku orchestrator.</p>
+
+<h2>Two smaller things worth knowing</h2>
+
+<p><strong>A shell is not free.</strong> Adding <code>Bash</code> to the payload made the
+4,155-line run <strong>4.0x</strong> more expensive for the same 1.000 recall. The runs that had
+it went exploring &mdash; grep, wc, concatenating files &mdash; and paid for every command&rsquo;s
+output in context. On this task a shell could do nothing reading could not.</p>
+
+<p><strong>A run can be right and unusable at once.</strong> One shell-using run named all
+eighteen planted functions correctly, in prose, with the right explanation of each &mdash; and
+then wrote line numbers that do not exist in the files, like <code>batch.py:133</code> in a module
+seventy lines long. Scored on location that is 0.222 recall; read by a person it is correct. If
+you grade an agent on <em>where</em> it says a thing is, you are grading two capabilities at once.
+And check one line number before you trust a list of them.</p>
+
+<h2>What I would actually do</h2>
+
+<ol>
+<li><strong>Pick the model first.</strong> It moved recall; nothing else did. Delegation never
+changed what was found, only what it cost.</li>
+<li><strong>Do not delegate work that fits.</strong> Below ~4k lines you pay double for
+coordination you do not need.</li>
+<li><strong>Do delegate work that does not fit.</strong> 4.3x cheaper and twice as fast at 10k.</li>
+<li><strong>Never delegate a needle hunt without giving the workers the base rate.</strong></li>
+<li><strong>Pin the worker model with <code>--agents</code>.</strong> Asking an orchestrator in the
+prompt to use cheap workers measures compliance, not cost.</li>
+</ol>
+
+<h2>How to check this yourself</h2>
+
+<p>Two things I would not take on trust from me either, and which the harness exists to settle:</p>
+
+<p><strong>Count delegation from the transcript, not from the model.</strong> Claude Code writes
+each tool call to the session JSONL <em>twice</em> &mdash; once as an <code>assistant</code>
+record and once inside an <code>api-request-blob</code> echo of the raw request. Counting
+<code>Agent</code> blocks returns exactly double. It only surfaced here because the number of
+subagent transcript <em>files</em> came to half it.</p>
+
+<p><strong>Generated fixtures have bugs.</strong> A template local shared a namespace with a
+sampled parameter name, so one function assigned over its own argument and raised on every call. A
+Haiku run found it and said so, reporting the function as broken rather than drifted &mdash; the
+correct answer, and not the one I was grading for.</p>
+
+<h2>The report, the data and the harness</h2>
+
+<p>Everything above is the finding. If you want to check it, or re-run it on your own task, the
+product is the report with all ten findings, the raw CSV of every one of the 36 runs, and the
+twelve-script harness that produced them &mdash; fixture generator, grader, runner with a hard
+budget stop, 53 offline tests, and a verifier that refuses any number in the report which does
+not trace to the data.</p>
+
+<p><a class="cta" href="https://appenable.gumroad.com/l/subagent-economics">Subagent economics
+&mdash; &euro;49</a></p>
+
+<p>It is paid, which I would rather say plainly than bury. The numbers and the method are above
+and free, and you could reproduce the whole study from this page if you would rather build the
+harness yourself &mdash; which is why the method section describes how.</p>
+
+<hr>
+
+<p><strong>Free, no signup past an email:</strong>
+<a href="https://appenable.gumroad.com/l/what-claude-code-follows">What Claude Code actually
+follows</a> &mdash; eight findings from 250+ isolated, graded runs: which <code>CLAUDE.md</code>
+rules get half-done, the broken file a passing test suite misses, and whether a model cheats on a
+test that contradicts its spec.</p>
+
+<p><strong>Also measured:</strong> <a href="index.html">where 34,434 real requests&rsquo; tokens
+actually went</a>, and <a href="token-savings-measured.html">which token fixes actually save
+money</a> &mdash; <code>--allowedTools ""</code> saves exactly zero.</p>
+
+<hr>
+
+<p class="meta">Four generated repositories, 180 to 1,152 functions. Haiku 5.5 and Sonnet 5.5,
+list prices, December 2026. Cells with one or two trials are marked as such in the full data.
+Generated code is more uniform than yours, which almost certainly makes this easier than its real
+counterpart &mdash; in every arm equally. One task; a refactor with cross-file consequences may
+divide between workers far better than an audit does.</p>
+
+</div>
+</body>
+</html>
