@@ -15,6 +15,17 @@ are estimates from list prices and are labelled as such.
 
 ---
 
+## Every broken test suite scored a perfect 1.000
+
+Do the tests a coding agent writes actually catch bugs? 599 validated mutants, 32 runs.
+
+- Every arm reached **100% statement and decision coverage**, while mutation scores ran 0.96 to 1.00. Coverage could not tell any of them apart.
+- Three suites did not pass against the unmodified module — all three from the one arm that cannot run what it writes. **Each scored 1.000**, because a suite that fails everywhere kills every mutant.
+- Mutation-guided iteration reached 1.000 every time, for about eight times the first round's cost.
+- A careful hand-written suite killed **276 of 282 (97.9%)** mutants a hand-picked edge case can detect, and **1 of 8 (12.5%)** that only a random draw can — so any mutation score built on unvalidated mutants is optimistic.
+
+Write-up: <https://alexenabled.github.io/claude-code-token-costs/test-strength.html> · Harness: [Test Strength, €49](https://appenable.gumroad.com/l/ymouwf)
+
 ## The finding that changed my mind
 
 I started out expecting to find waste and cut it. I found the waste. Then I found out it was worth
